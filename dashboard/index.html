@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeWatch Pro — Live Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --bg:#0a0e1a;--bg2:#111827;--bg3:#1a2235;--bg4:#1e293b;
+    --accent:#00e5ff;--warn:#ffd60a;--danger:#ff3b5c;--safe:#00e676;
+    --text:#e2e8f0;--muted:#64748b;--border:#1e3a5f;
+    --font:'Space Grotesk',sans-serif;--mono:'IBM Plex Mono',monospace;
+  }
+  html,body{height:100%;overflow:hidden;}
+  body{background:var(--bg);color:var(--text);font-family:var(--font);display:flex;flex-direction:column;}
+  .topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+  .logo{font-size:20px;font-weight:700;} .logo span{color:var(--accent);}
+  .live-badge{display:flex;align-items:center;gap:8px;font-size:12px;font-family:var(--mono);color:var(--accent);}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--safe);animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,230,118,.5);}50%{opacity:.7;box-shadow:0 0 0 8px rgba(0,230,118,0);}}
+  .clock{font-size:13px;font-family:var(--mono);color:var(--muted);}
+  .main{display:grid;grid-template-columns:230px 1fr 270px;flex:1;overflow:hidden;}
+  .sidebar{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;}
+  .sidebar-title{padding:14px 16px 8px;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;border-bottom:1px solid var(--border);}
+  .worker-card{padding:12px 16px;border-bottom:1px solid rgba(30,58,95,.5);cursor:pointer;transition:.15s;border-left:3px solid transparent;}
+  .worker-card:hover{background:var(--bg3);}
+  .worker-card.active{background:var(--bg3);border-left-color:var(--accent);}
+  .worker-card.danger{border-left-color:var(--danger);}
+  .worker-card.warning{border-left-color:var(--warn);}
+  .w-name{font-size:13px;font-weight:600;margin-bottom:2px;}
+  .w-role{font-size:11px;color:var(--muted);}
+  .w-status{display:flex;align-items:center;gap:5px;font-size:11px;margin-top:5px;}
+  .status-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+  .center{padding:16px;overflow-y:auto;background:var(--bg);}
+  .worker-header{display:flex;align-items:center;gap:14px;margin-bottom:16px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px;}
+  .worker-avatar{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;flex-shrink:0;}
+  .alert-banner{background:rgba(255,59,92,.12);border:1px solid rgba(255,59,92,.5);border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:13px;animation:flashBorder 1.2s infinite;}
+  @keyframes flashBorder{0%,100%{border-color:rgba(255,59,92,.4);}50%{border-color:rgba(255,59,92,1);}}
+  .alert-banner.hidden{display:none;}
+  .sensor-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+  .sensor-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px;transition:.2s;}
+  .sensor-card.danger{border-color:rgba(255,59,92,.6);background:rgba(255,59,92,.06);}
+  .sensor-card.warning{border-color:rgba(255,214,10,.5);background:rgba(255,214,10,.04);}
+  .s-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;}
+  .s-value{font-size:24px;font-weight:700;font-family:var(--mono);line-height:1;}
+  .s-unit{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px;}
+  .s-bar{height:5px;background:var(--bg4);border-radius:3px;margin-top:10px;overflow:hidden;}
+  .s-bar-fill{height:100%;border-radius:3px;transition:width 1s ease;}
+  .s-status{font-size:10px;margin-top:6px;font-family:var(--mono);}
+  .map-section{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px;}
+  .section-title{font-size:10px;font-weight:600;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:1.5px;}
+  .map-canvas{position:relative;height:170px;background:#0d1520;border-radius:8px;overflow:hidden;border:1px solid var(--border);}
+  .zone{position:absolute;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;letter-spacing:.5px;}
+  .worker-dot{position:absolute;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);cursor:pointer;transition:left 2s,top 2s;z-index:10;}
+  .worker-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid currentColor;opacity:.6;animation:ripple 1.8s infinite;}
+  @keyframes ripple{0%{transform:scale(1);opacity:.6;}100%{transform:scale(2.5);opacity:0;}}
+  .ppe-section{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px;}
+  .ppe-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .ppe-item{display:flex;align-items:center;gap:10px;}
+  .ppe-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;}
+  .sos-btn{width:100%;padding:14px;background:linear-gradient(135deg,#ff1744,#ff6b35);border:none;border-radius:10px;color:#fff;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;margin-bottom:14px;}
+  .rightp{background:var(--bg2);border-left:1px solid var(--border);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;}
+  .alert-log{display:flex;flex-direction:column;gap:8px;}
+  .log-item{background:var(--bg3);border-radius:8px;padding:10px 12px;border-left:3px solid var(--muted);}
+  .log-item.danger{border-color:var(--danger);}
+  .log-item.warn{border-color:var(--warn);}
+  .log-item.info{border-color:var(--accent);}
+  .log-time{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:3px;}
+  .log-msg{font-size:12px;}
+  .chart-box{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px;}
+  .connectivity-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .conn-badge{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px;text-align:center;font-size:11px;font-family:var(--mono);}
+  .conn-badge.active{border-color:var(--safe);color:var(--safe);}
+  .conn-badge.inactive{color:var(--muted);}
+  .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;height:200px;color:var(--muted);text-align:center;gap:10px;}
+  canvas{display:block;width:100%;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">Safe<span>Watch</span> Pro</div>
+  <div class="live-badge"><span class="live-dot"></span> LIVE — Firebase Connected</div>
+  <div class="clock" id="clock">--:--:--</div>
+</div>
+
+<div class="main">
+  <div class="sidebar">
+    <div class="sidebar-title">Workers On-Site (<span id="worker-count">0</span>)</div>
+    <div id="worker-list">
+      <div class="empty-state">
+        <div style="font-size:30px">📡</div>
+        <div>Waiting for chips to connect...</div>
+        <div style="font-size:11px">Open chip-simulator on a phone</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="center" id="center-panel">
+    <div class="empty-state" style="height:100%">
+      <div style="font-size:50px">🛡️</div>
+      <div style="font-size:18px;font-weight:600;color:var(--accent)">SafeWatch Pro</div>
+      <div>Select a worker from the left panel</div>
+      <div style="font-size:12px">or open chip-simulator.html on a phone to add workers</div>
+    </div>
+  </div>
+
+  <div class="rightp">
+    <div>
+      <div class="section-title">Live Alert Feed</div>
+      <div class="alert-log" id="alert-log">
+        <div style="color:var(--muted);font-size:12px;text-align:center;padding:20px">No alerts yet</div>
+      </div>
+    </div>
+    <div class="chart-box">
+      <div class="section-title">Heart Rate — Last 30s</div>
+      <canvas id="hr-chart" height="60"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="section-title">CO Gas Level — ppm</div>
+      <canvas id="gas-chart" height="60"></canvas>
+    </div>
+    <div>
+      <div class="section-title">Connectivity</div>
+      <div class="connectivity-row">
+        <div class="conn-badge active">▲ Firebase<br>Connected</div>
+        <div class="conn-badge active">▲ WebSocket<br>Live</div>
+        <div class="conn-badge active">▲ LTE/WiFi<br>Active</div>
+        <div class="conn-badge inactive">○ Mesh<br>Standby</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+// ======================================================
+// PASTE YOUR FIREBASE CONFIG HERE (same as chip page)
+// ======================================================
+const firebaseConfig = {
+  apiKey: "PASTE_YOUR_API_KEY",
+  authDomain: "PASTE_YOUR_AUTH_DOMAIN",
+  databaseURL: "PASTE_YOUR_DATABASE_URL",
+  projectId: "PASTE_YOUR_PROJECT_ID",
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ---- State ----
+let workers = {};       // all workers from Firebase
+let selected = null;    // currently selected chip_id
+let hrHistory  = Array(30).fill(80);
+let gasHistory = Array(30).fill(10);
+let alertLog   = [];
+
+// ---- Colours ----
+function statusColor(s){ return s==='danger'?'#ff3b5c':s==='warning'?'#ffd60a':'#00e676'; }
+function avatarColor(name){
+  const colors=['#00e5ff','#ff6b35','#00e676','#ffd60a','#c084fc','#34d399','#f472b6','#fb923c'];
+  let h=0; for(let c of name) h=(h*31+c.charCodeAt(0))%colors.length;
+  return colors[h];
+}
+function initials(name){ return name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2); }
+
+// ---- Firebase Listener — THIS IS THE WEBSOCKET MAGIC ----
+// This fires automatically every time ANY worker data changes in Firebase
+db.ref('workers').on('value', snapshot => {
+  workers = snapshot.val() || {};
+  renderWorkerList();
+  if (selected && workers[selected]) {
+    renderCenter();
+    const w = workers[selected];
+    hrHistory.push(w.hr);   hrHistory.shift();
+    gasHistory.push(w.gas); gasHistory.shift();
+    drawCharts();
+  }
+  document.getElementById('worker-count').textContent = Object.keys(workers).length;
+});
+
+// Firebase Listener for Alerts
+db.ref('alerts').limitToLast(20).on('child_added', snapshot => {
+  const a = snapshot.val();
+  alertLog.unshift(a);
+  renderAlerts();
+});
+
+// ---- Render Worker List ----
+function renderWorkerList(){
+  const keys = Object.keys(workers);
+  if(keys.length === 0){
+    document.getElementById('worker-list').innerHTML = `
+      <div class="empty-state">
+        <div style="font-size:30px">📡</div>
+        <div>Waiting for chips...</div>
+        <div style="font-size:11px">Open chip-simulator on a phone</div>
+      </div>`;
+    return;
+  }
+  document.getElementById('worker-list').innerHTML = keys.map(id => {
+    const w = workers[id];
+    const ac = avatarColor(w.name);
+    return `<div class="worker-card ${w.status} ${selected===id?'active':''}" onclick="selectWorker('${id}')">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div style="width:28px;height:28px;border-radius:50%;background:${ac}25;color:${ac};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0">${initials(w.name)}</div>
+        <div>
+          <div class="w-name">${w.name}</div>
+          <div class="w-role">${w.role} · ${w.zone}</div>
+        </div>
+      </div>
+      <div class="w-status">
+        <span class="status-dot" style="background:${statusColor(w.status)}"></span>
+        <span style="color:${statusColor(w.status)};font-weight:600">${w.status.toUpperCase()}</span>
+        ${w.sos?'<span style="color:var(--danger);margin-left:auto;font-weight:700;font-size:10px">🚨 SOS</span>':''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ---- Render Center Panel ----
+function renderCenter(){
+  const w = workers[selected];
+  if(!w) return;
+  const ac = avatarColor(w.name);
+  const showAlert = w.status !== 'safe' || w.sos;
+
+  const hrState   = w.hr>120?'danger':w.hr>110?'warning':'';
+  const hrColor   = w.hr>120?'var(--danger)':w.hr>110?'var(--warn)':'var(--safe)';
+  const tempState = w.temp>38?'danger':w.temp>37.5?'warning':'';
+  const tempColor = w.temp>38?'var(--danger)':w.temp>37.5?'var(--warn)':'var(--safe)';
+  const gasState  = w.gas>70?'danger':w.gas>40?'warning':'';
+  const gasColor  = w.gas>70?'var(--danger)':w.gas>40?'var(--warn)':'var(--safe)';
+  const fatState  = w.fatigue>85?'danger':w.fatigue>70?'warning':'';
+  const fatColor  = w.fatigue>85?'var(--danger)':w.fatigue>70?'var(--warn)':'var(--safe)';
+
+  document.getElementById('center-panel').innerHTML = `
+    <div class="worker-header">
+      <div class="worker-avatar" style="background:${ac}25;color:${ac};border:2px solid ${ac}60">${initials(w.name)}</div>
+      <div>
+        <h2 style="font-size:17px;font-weight:600">${w.name}</h2>
+        <p style="font-size:11px;color:var(--muted)">${w.role} · ${w.zone} · ${w.chip_id}</p>
+      </div>
+      <div style="margin-left:auto;text-align:right">
+        <div style="font-size:10px;color:var(--muted)">Mode</div>
+        <div style="font-size:12px;font-family:var(--mono);color:var(--accent)">${w.gas>60?'MESH':'LTE'}</div>
+      </div>
+    </div>
+
+    <div class="alert-banner ${showAlert?'':'hidden'}">
+      ${w.sos?'🚨 SOS ACTIVATED':'⚠'} — ${w.status==='danger'?'CRITICAL: Immediate action required':'WARNING: Safety issue detected'} — <strong>${w.name}</strong>
+    </div>
+
+    <div class="sensor-grid">
+      ${sc('Heart Rate', w.hr,   'bpm',  Math.min((w.hr/180)*100,100),   hrState,   hrColor)}
+      ${sc('Body Temp',  w.temp, '°C',   Math.min(((w.temp-36)/2.5)*100,100), tempState, tempColor)}
+      ${sc('CO Gas',     w.gas,  'ppm',  Math.min((w.gas/100)*100,100),  gasState,  gasColor)}
+      ${sc('Humidity',   w.humid,'%',    w.humid,                         '',        'var(--accent)')}
+      ${sc('Fatigue',    w.fatigue,'%',  w.fatigue,                       fatState,  fatColor)}
+      ${sc('Ambient',    Math.round(28+w.humid*.08),'°C', 55,             '',        'var(--accent)')}
+    </div>
+
+    <div class="map-section">
+      <div class="section-title">GPS — Live Site Map</div>
+      <div class="map-canvas">
+        <div class="zone" style="left:2%;top:2%;width:42%;height:58%;background:rgba(0,229,255,.06);border:1px dashed rgba(0,229,255,.2);color:rgba(0,229,255,.5)">ZONE A</div>
+        <div class="zone" style="left:2%;top:63%;width:42%;height:33%;background:rgba(255,107,53,.06);border:1px dashed rgba(255,107,53,.2);color:rgba(255,107,53,.5)">ZONE B</div>
+        <div class="zone" style="left:47%;top:2%;width:51%;height:94%;background:rgba(255,214,10,.04);border:1px dashed rgba(255,214,10,.18);color:rgba(255,214,10,.45)">ZONE C</div>
+        ${Object.values(workers).map(wr=>`
+          <div class="worker-dot" title="${wr.name}" onclick="selectWorker('${wr.chip_id}')"
+            style="left:${wr.gps_x}%;top:${wr.gps_y}%;background:${statusColor(wr.status)};color:${statusColor(wr.status)};${selected===wr.chip_id?'width:17px;height:17px;border:2px solid white;':''}">
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="ppe-section">
+      <div class="section-title">PPE Compliance — Computer Vision</div>
+      <div class="ppe-grid">
+        ${ppeItem('⛑️','Helmet',   w.ppe_helmet)}
+        ${ppeItem('🦺','Hi-Vis Vest', w.ppe_vest)}
+        ${ppeItem('🧤','Gloves',   w.ppe_gloves)}
+        ${ppeItem('👢','Boots',    w.ppe_boots)}
+      </div>
+    </div>
+
+    <button class="sos-btn" onclick="supervisorSOS()">⚡ TRIGGER SUPERVISOR SOS</button>
+  `;
+}
+
+function sc(label, value, unit, pct, state, color){
+  return `<div class="sensor-card ${state}">
+    <div class="s-label">${label}</div>
+    <div class="s-value">${typeof value==='number'?(value%1===0?value:value.toFixed(1)):value}<span class="s-unit">${unit}</span></div>
+    <div class="s-bar"><div class="s-bar-fill" style="width:${Math.min(Math.max(pct,0),100)}%;background:${color}"></div></div>
+    <div class="s-status" style="color:${color}">${state?state.toUpperCase():'NORMAL'}</div>
+  </div>`;
+}
+
+function ppeItem(icon, name, detected){
+  return `<div class="ppe-item">
+    <div class="ppe-icon" style="background:${detected?'rgba(0,230,118,.15)':'rgba(255,59,92,.15)'}">${icon}</div>
+    <div>
+      <div style="font-size:12px;font-weight:500">${name}</div>
+      <div style="font-size:10px;font-family:var(--mono);color:${detected?'var(--safe)':'var(--danger)'}">
+        ${detected?'✓ DETECTED':'✗ MISSING'}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderAlerts(){
+  if(alertLog.length===0) return;
+  document.getElementById('alert-log').innerHTML = alertLog.slice(0,10).map(a=>`
+    <div class="log-item ${a.type==='danger'?'danger':a.type==='warn'?'warn':'info'}">
+      <div class="log-time">${a.time}</div>
+      <div class="log-msg">${a.msg}</div>
+    </div>`).join('');
+}
+
+function selectWorker(id){
+  selected = id;
+  hrHistory  = Array(30).fill(workers[id]?.hr  || 80);
+  gasHistory = Array(30).fill(workers[id]?.gas || 10);
+  renderWorkerList();
+  renderCenter();
+  drawCharts();
+}
+
+function supervisorSOS(){
+  if(!selected || !workers[selected]) return;
+  const w = workers[selected];
+  db.ref('alerts').push({
+    type:'danger',
+    msg:`🚨 SUPERVISOR SOS — ${w.name} at ${w.zone}`,
+    time: new Date().toTimeString().slice(0,8),
+    timestamp: new Date().toISOString(),
+  });
+}
+
+function drawChart(id, data, color, yMin, yMax){
+  const canvas = document.getElementById(id);
+  if(!canvas) return;
+  const W = canvas.parentElement.clientWidth || 240, H = 60;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, color+'55'); grad.addColorStop(1, color+'08');
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x=(i/(data.length-1))*W;
+    const y=H-((v-yMin)/(yMax-yMin))*(H-10)-5;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fillStyle=grad;ctx.fill();
+}
+function drawCharts(){
+  drawChart('hr-chart',  hrHistory,  '#00e5ff', 40, 180);
+  drawChart('gas-chart', gasHistory, '#ff6b35', 0, 120);
+}
+
+// Clock
+setInterval(()=>{
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8);
+}, 1000);
+
+drawCharts();
+window.addEventListener('resize', drawCharts);
+</script>
+</body>
+</html>

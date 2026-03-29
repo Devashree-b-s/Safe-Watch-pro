@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafeWatch — My Chip</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  :root{--bg:#0a0e1a;--bg2:#111827;--bg3:#1a2235;--accent:#00e5ff;--safe:#00e676;--warn:#ffd60a;--danger:#ff3b5c;--text:#e2e8f0;--muted:#64748b;--border:#1e3a5f;}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;padding:16px;min-height:100vh;}
+  .logo{font-size:20px;font-weight:700;color:#fff;margin-bottom:4px;}.logo span{color:var(--accent);}
+  .subtitle{font-size:12px;color:var(--muted);margin-bottom:20px;}
+  .card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;}
+  .card-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;}
+  .field input,.field select{width:100%;padding:11px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:15px;outline:none;-webkit-appearance:none;}
+  .field input:focus{border-color:var(--accent);}
+  .range-row{display:flex;align-items:center;gap:10px;}
+  .range-row input[type=range]{flex:1;-webkit-appearance:none;height:6px;border-radius:3px;background:var(--border);outline:none;}
+  .range-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--accent);cursor:pointer;}
+  .range-val{font-size:18px;font-weight:700;font-family:monospace;color:var(--accent);min-width:52px;text-align:right;}
+  .ppe-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .ppe-toggle{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;transition:.15s;user-select:none;}
+  .ppe-toggle.on{border-color:var(--safe);background:rgba(0,230,118,.08);}
+  .ppe-toggle.off{border-color:var(--danger);background:rgba(255,59,92,.08);}
+  .ppe-icon{font-size:26px;}
+  .ppe-name{font-size:11px;color:var(--muted);}
+  .ppe-status{font-size:12px;font-weight:700;}
+  .ppe-toggle.on .ppe-status{color:var(--safe);}
+  .ppe-toggle.off .ppe-status{color:var(--danger);}
+  .zone-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+  .zone-btn{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;font-size:13px;font-weight:600;cursor:pointer;transition:.15s;user-select:none;}
+  .zone-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.08);}
+  .send-btn{width:100%;padding:16px;background:linear-gradient(135deg,#00b4d8,#0077b6);border:none;border-radius:12px;color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:10px;transition:.15s;}
+  .send-btn:active{transform:scale(.97);}
+  .sos-btn{width:100%;padding:16px;background:linear-gradient(135deg,#ff1744,#ff6b35);border:none;border-radius:12px;color:#fff;font-size:18px;font-weight:800;cursor:pointer;transition:.15s;}
+  .sos-btn:active{transform:scale(.97);}
+  .status-bar{display:flex;align-items:center;gap:8px;background:var(--bg3);border-radius:10px;padding:12px 14px;margin-bottom:14px;}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--safe);animation:blink 1.2s infinite;flex-shrink:0;}
+  @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,230,118,.5);}50%{box-shadow:0 0 0 6px rgba(0,230,118,0);}}
+  .status-txt{font-size:13px;font-weight:600;}
+  .status-txt.safe{color:var(--safe);}
+  .status-txt.warning{color:var(--warn);}
+  .status-txt.danger{color:var(--danger);}
+  .log{background:#0d1520;border-radius:8px;padding:10px;font-size:11px;font-family:monospace;color:var(--muted);max-height:100px;overflow-y:auto;margin-top:12px;}
+  #setup-screen{display:block;}
+  #main-screen{display:none;}
+  .hint{font-size:10px;color:var(--muted);margin-top:3px;}
+  .sent-flash{animation:flash .4s ease;}
+  @keyframes flash{0%,100%{background:linear-gradient(135deg,#00b4d8,#0077b6);}50%{background:linear-gradient(135deg,#00e676,#0077b6);}}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ SETUP SCREEN ═══════════════════════════════ -->
+<div id="setup-screen">
+  <div class="logo">Safe<span>Watch</span> Pro</div>
+  <div class="subtitle">Worker Chip — Enter details to activate</div>
+
+  <div class="card">
+    <div class="card-title">Who Are You?</div>
+    <div class="field">
+      <label>Full Name</label>
+      <input type="text" id="s-name" placeholder="e.g. Ravi Kumar" />
+    </div>
+    <div class="field">
+      <label>Job Role</label>
+      <input type="text" id="s-role" placeholder="e.g. Welder, Crane Operator..." />
+    </div>
+    <div class="field">
+      <label>Your Zone</label>
+      <div class="zone-row" id="zone-setup">
+        <div class="zone-btn active" onclick="pickZone(this,'Zone A')">Zone A</div>
+        <div class="zone-btn" onclick="pickZone(this,'Zone B')">Zone B</div>
+        <div class="zone-btn" onclick="pickZone(this,'Zone C')">Zone C</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Firebase Connection</div>
+    <div class="field">
+      <label>Firebase Database URL</label>
+      <input type="url" id="s-fburl" placeholder="https://your-app-rtdb.firebaseio.com" />
+      <div class="hint">Firebase Console → Realtime Database → copy the URL at the top</div>
+    </div>
+  </div>
+
+  <button class="send-btn" onclick="startChip()">⚡ ACTIVATE MY CHIP</button>
+</div>
+
+<!-- ═══════════════════════════════ MAIN SCREEN ═══════════════════════════════ -->
+<div id="main-screen">
+  <div class="logo">Safe<span>Watch</span> Pro</div>
+  <div class="subtitle" id="chip-subtitle">Chip -- · --</div>
+
+  <div class="status-bar">
+    <div class="live-dot"></div>
+    <div class="status-txt safe" id="status-txt">SAFE — Transmitting live</div>
+  </div>
+
+  <!-- VITALS -->
+  <div class="card">
+    <div class="card-title">❤️ Vitals — Slide to set values</div>
+
+    <div class="field">
+      <label>Heart Rate (bpm) &nbsp;·&nbsp; Normal: 60–100 &nbsp;·&nbsp; Danger: 120+</label>
+      <div class="range-row">
+        <input type="range" id="hr" min="40" max="180" value="80" step="1" oninput="onSlider()">
+        <span class="range-val" id="hr-val">80</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Body Temperature (°C) &nbsp;·&nbsp; Normal: 36–37.5 &nbsp;·&nbsp; Danger: 38+</label>
+      <div class="range-row">
+        <input type="range" id="temp" min="350" max="410" value="368" step="1" oninput="onSlider()">
+        <span class="range-val" id="temp-val">36.8</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Fatigue Level (%) &nbsp;·&nbsp; Warning: 70+ &nbsp;·&nbsp; Danger: 85+</label>
+      <div class="range-row">
+        <input type="range" id="fatigue" min="0" max="100" value="20" step="1" oninput="onSlider()">
+        <span class="range-val" id="fatigue-val">20</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENVIRONMENT -->
+  <div class="card">
+    <div class="card-title">🌡️ Environment Sensors</div>
+
+    <div class="field">
+      <label>CO Gas Level (ppm) &nbsp;·&nbsp; Warning: 40+ &nbsp;·&nbsp; Danger: 70+</label>
+      <div class="range-row">
+        <input type="range" id="gas" min="0" max="100" value="10" step="1" oninput="onSlider()">
+        <span class="range-val" id="gas-val">10</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Humidity (%)</label>
+      <div class="range-row">
+        <input type="range" id="humid" min="20" max="100" value="60" step="1" oninput="onSlider()">
+        <span class="range-val" id="humid-val">60</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PPE -->
+  <div class="card">
+    <div class="card-title">🦺 PPE Status — Tap to toggle</div>
+    <div class="ppe-grid">
+      <div class="ppe-toggle on" id="ppe-helmet" onclick="togglePPE('helmet')">
+        <div class="ppe-icon">⛑️</div>
+        <div class="ppe-name">Helmet</div>
+        <div class="ppe-status">WEARING</div>
+      </div>
+      <div class="ppe-toggle on" id="ppe-vest" onclick="togglePPE('vest')">
+        <div class="ppe-icon">🦺</div>
+        <div class="ppe-name">Hi-Vis Vest</div>
+        <div class="ppe-status">WEARING</div>
+      </div>
+      <div class="ppe-toggle on" id="ppe-gloves" onclick="togglePPE('gloves')">
+        <div class="ppe-icon">🧤</div>
+        <div class="ppe-name">Gloves</div>
+        <div class="ppe-status">WEARING</div>
+      </div>
+      <div class="ppe-toggle on" id="ppe-boots" onclick="togglePPE('boots')">
+        <div class="ppe-icon">👢</div>
+        <div class="ppe-name">Boots</div>
+        <div class="ppe-status">WEARING</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ZONE -->
+  <div class="card">
+    <div class="card-title">📍 Current Zone</div>
+    <div class="zone-row" id="zone-main">
+      <div class="zone-btn active" onclick="changeZone(this,'Zone A')">Zone A</div>
+      <div class="zone-btn" onclick="changeZone(this,'Zone B')">Zone B</div>
+      <div class="zone-btn" onclick="changeZone(this,'Zone C')">Zone C</div>
+    </div>
+  </div>
+
+  <button class="send-btn" id="send-btn" onclick="sendNow()">📡 SEND TO DASHBOARD</button>
+  <button class="sos-btn" onclick="triggerSOS()">🚨 SOS EMERGENCY</button>
+
+  <div class="log" id="log">Waiting...<br></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+let db=null, chipId=null, workerName='', workerRole='';
+let currentZone='Zone A';
+let ppe={helmet:true,vest:true,gloves:true,boots:true};
+let gpsX=+(25+Math.random()*30).toFixed(2);
+let gpsY=+(25+Math.random()*30).toFixed(2);
+
+// Zone GPS ranges
+const zoneGPS={
+  'Zone A':{xMin:4,xMax:42,yMin:4,yMax:58},
+  'Zone B':{xMin:4,xMax:42,yMin:62,yMax:94},
+  'Zone C':{xMin:48,xMax:94,yMin:4,yMax:94}
+};
+
+function pickZone(el,zone){
+  document.querySelectorAll('#zone-setup .zone-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active'); currentZone=zone;
+}
+function changeZone(el,zone){
+  document.querySelectorAll('#zone-main .zone-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active'); currentZone=zone;
+  const z=zoneGPS[zone];
+  gpsX=+(z.xMin+Math.random()*(z.xMax-z.xMin)).toFixed(2);
+  gpsY=+(z.yMin+Math.random()*(z.yMax-z.yMin)).toFixed(2);
+  sendNow();
+}
+
+function onSlider(){
+  document.getElementById('hr-val').textContent     = document.getElementById('hr').value;
+  document.getElementById('temp-val').textContent   = (parseInt(document.getElementById('temp').value)/10).toFixed(1);
+  document.getElementById('gas-val').textContent    = document.getElementById('gas').value;
+  document.getElementById('fatigue-val').textContent= document.getElementById('fatigue').value;
+  document.getElementById('humid-val').textContent  = document.getElementById('humid').value;
+  updateStatusBar();
+}
+
+function updateStatusBar(){
+  const hr=parseInt(document.getElementById('hr').value);
+  const gas=parseInt(document.getElementById('gas').value);
+  const fat=parseInt(document.getElementById('fatigue').value);
+  const txt=document.getElementById('status-txt');
+  if(hr>120||gas>70||fat>85){txt.textContent='🔴 DANGER — Alert firing on dashboard!';txt.className='status-txt danger';}
+  else if(hr>110||gas>40||fat>70){txt.textContent='🟡 WARNING — Supervisor notified';txt.className='status-txt warning';}
+  else{txt.textContent='🟢 SAFE — All readings normal';txt.className='status-txt safe';}
+}
+
+function togglePPE(key){
+  ppe[key]=!ppe[key];
+  const el=document.getElementById('ppe-'+key);
+  el.className='ppe-toggle '+(ppe[key]?'on':'off');
+  el.querySelector('.ppe-status').textContent=ppe[key]?'WEARING':'MISSING';
+  sendNow();
+}
+
+function startChip(){
+  const name=document.getElementById('s-name').value.trim();
+  const role=document.getElementById('s-role').value.trim();
+  const fbUrl=document.getElementById('s-fburl').value.trim();
+  if(!name){alert('Please enter your name!');return;}
+  if(!role){alert('Please enter your role!');return;}
+  if(!fbUrl||!fbUrl.includes('firebaseio')){alert('Please paste your Firebase Database URL!\n\nIt looks like:\nhttps://your-app-rtdb.firebaseio.com');return;}
+
+  try{
+    firebase.initializeApp({databaseURL:fbUrl,apiKey:'demo',projectId:'demo',authDomain:'demo'});
+  }catch(e){if(e.code!=='app/duplicate-app'){alert('Firebase error: '+e.message);return;}}
+
+  db=firebase.database();
+  workerName=name; workerRole=role;
+  chipId='SW-'+Math.floor(1000+Math.random()*9000);
+
+  document.getElementById('setup-screen').style.display='none';
+  document.getElementById('main-screen').style.display='block';
+  document.getElementById('chip-subtitle').textContent='Chip ID: '+chipId+' · '+currentZone;
+
+  // send every 2s automatically (keeps GPS moving + alive)
+  sendNow();
+  setInterval(()=>{
+    gpsX=Math.max(4,Math.min(93,gpsX+(Math.random()-.5)*.8));
+    gpsY=Math.max(4,Math.min(93,gpsY+(Math.random()-.5)*.8));
+    sendNow();
+  },2000);
+
+  addLog('Chip '+chipId+' activated for '+name);
+}
+
+function sendNow(){
+  if(!db||!chipId) return;
+  const hr=parseInt(document.getElementById('hr').value);
+  const temp=parseFloat((parseInt(document.getElementById('temp').value)/10).toFixed(1));
+  const gas=parseInt(document.getElementById('gas').value);
+  const fat=parseInt(document.getElementById('fatigue').value);
+  const hum=parseInt(document.getElementById('humid').value);
+  const status=(hr>120||gas>70||fat>85)?'danger':(hr>110||gas>40||fat>70)?'warning':'safe';
+
+  const packet={
+    chip_id:chipId,name:workerName,role:workerRole,zone:currentZone,
+    hr,temp,gas,fatigue:fat,humid:hum,
+    gps_x:+gpsX.toFixed(2),gps_y:+gpsY.toFixed(2),
+    ppe_helmet:ppe.helmet,ppe_vest:ppe.vest,ppe_gloves:ppe.gloves,ppe_boots:ppe.boots,
+    status,sos:false,
+    timestamp:new Date().toISOString()
+  };
+
+  db.ref('workers/'+chipId).set(packet)
+    .then(()=>addLog('Sent → HR:'+hr+' Temp:'+temp+' Gas:'+gas+'ppm Fat:'+fat+'%'))
+    .catch(e=>addLog('Error: '+e.message));
+
+  // flash button
+  const btn=document.getElementById('send-btn');
+  if(btn){btn.classList.add('sent-flash');setTimeout(()=>btn.classList.remove('sent-flash'),400);}
+  document.getElementById('chip-subtitle').textContent='Chip ID: '+chipId+' · '+currentZone;
+  updateStatusBar();
+}
+
+function triggerSOS(){
+  if(!db||!chipId) return;
+  db.ref('workers/'+chipId+'/sos').set(true);
+  db.ref('alerts').push({
+    type:'danger',
+    msg:'🚨 SOS — '+workerName+' at '+currentZone,
+    time:new Date().toTimeString().slice(0,8)
+  });
+  addLog('🚨 SOS SENT!');
+}
+
+function addLog(msg){
+  const log=document.getElementById('log');
+  log.innerHTML+='<span style="color:#00e5ff">'+new Date().toTimeString().slice(0,8)+'</span> '+msg+'<br>';
+  log.scrollTop=log.scrollHeight;
+}
+</script>
+</body>
+</html>
